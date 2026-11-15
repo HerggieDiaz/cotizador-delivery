@@ -1192,28 +1192,33 @@
       try {
         const userActual = auth.currentUser;
         if (userActual) {
-          try {
-            await db.collection("repartidores_activos").doc(userActual.uid).set({ enLinea: false }, { merge: true });
-          } catch (e) { console.error(e); }
+          db.collection("repartidores_activos").doc(userActual.uid).set({ enLinea: false }, { merge: true })
+            .catch(e => console.log("Aviso Firestore al cerrar:", e));
         }
-        await auth.signOut();
-        cerrarPerfil();
-        document.getElementById('modulo-ganancias-pro').classList.add('hidden');
-        document.getElementById('banner-modo-b2b').classList.add('hidden');
-        document.getElementById('panel-turno-repartidor').classList.add('hidden');
-        document.getElementById('flecha-pro').style.transform = 'rotate(0deg)';
-        document.getElementById('proToggleTurno').checked = false;
-        
-        // Remover sesión de repartidor activo en el directorio
-        localStorage.removeItem('repartidor_pro_session');
-
-        rolSeleccionado = 'repartidor';
-        aplicarConfiguracionSegunRol();
-        revertirAvatarUI();
-        mostrarAlertaPro("Sesión cerrada correctamente.");
       } catch (e) {
-        mostrarAlertaPro("Error al cerrar sesión.");
+        console.error(e);
       }
+
+      try {
+        await auth.signOut();
+      } catch (err) {
+        console.error("Error al cerrar auth:", err);
+      }
+
+      cerrarPerfil();
+      document.getElementById('modulo-ganancias-pro').classList.add('hidden');
+      document.getElementById('banner-modo-b2b').classList.add('hidden');
+      document.getElementById('panel-turno-repartidor').classList.add('hidden');
+      document.getElementById('flecha-pro').style.transform = 'rotate(0deg)';
+      document.getElementById('proToggleTurno').checked = false;
+      
+      // Remover sesión de repartidor activo en el directorio
+      localStorage.removeItem('repartidor_pro_session');
+
+      rolSeleccionado = 'repartidor';
+      aplicarConfiguracionSegunRol();
+      revertirAvatarUI();
+      mostrarAlertaPro("Sesión cerrada correctamente.");
     }
 
     function alternarModoAuth() {
