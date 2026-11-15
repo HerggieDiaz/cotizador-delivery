@@ -40,6 +40,7 @@
   <!-- SDKs de Firebase -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   
   <!-- Librería JSPDF para Descarga de PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -55,6 +56,7 @@
     };
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
+    const db = firebase.firestore();
   </script>
 </head>
 <body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen font-sans selection:bg-emerald-500 selection:text-slate-950 pb-12 transition-colors duration-300">
@@ -981,7 +983,7 @@
       }
     }
 
-    function guardarSesionProEnLocalStorage(enLinea, lat, lon) {
+    async function guardarSesionProEnLocalStorage(enLinea, lat, lon) {
       const user = auth.currentUser;
       if(!user) return;
 
@@ -994,6 +996,7 @@
 
       const sesionPro = {
         id: `rep_${user.uid}`,
+        uid: user.uid,
         nombre: nombre,
         vehiculo: vehiculo,
         placa: placa,
@@ -1004,6 +1007,7 @@
         calificacion: 5.0,
         resenasCount: 15,
         carreras: 120,
+        avatarBase64: avatarGuardado.startsWith('data:') ? avatarGuardado : null,
         avatarIcon: avatarGuardado.startsWith('data:') ? `<img src="${avatarGuardado}" style="width:100%;height:100%;object-fit:cover;">` : '🛵',
         esPro: true,
         comentarioDestacado: "Repartidor verificado de la flota principal.",
@@ -1023,6 +1027,27 @@
         flota.unshift(sesionPro); 
       }
       localStorage.setItem('flota_repartidores', JSON.stringify(flota));
+
+      // Sincronización en tiempo real con Cloud Firestore para la App de Clientes
+      try {
+        await db.collection("repartidores_activos").doc(user.uid).set({
+          id: sesionPro.id,
+          uid: user.uid,
+          nombre: sesionPro.nombre,
+          vehiculo: sesionPro.vehiculo,
+          placa: sesionPro.placa,
+          zona: sesionPro.zona,
+          whatsapp: sesionPro.whatsapp,
+          avatarBase64: sesionPro.avatarBase64,
+          enLinea: enLinea,
+          verificadoKYC: true,
+          lat: lat,
+          lon: lon,
+          ultimaActualizacion: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      } catch (err) {
+        console.error("Error sincronizando con Cloud Firestore:", err);
+      }
 
       mostrarAlertaPro(enLinea ? "🟢 ¡Turno iniciado con éxito! Ya estás visible en el Directorio de Clientes." : "🔴 Has finalizado tu turno y ahora estás oculto en el directorio.");
     }
@@ -1047,6 +1072,13 @@
             if (user) {
               localStorage.setItem(`avatar_${user.uid}`, compressedBase64);
               actualizarAvatarUI(compressedBase64);
+              const toggleTurno = document.getElementById('proToggleTurno');
+              if (toggleTurno && toggleTurno.checked) {
+                db.collection("repartidores_activos").doc(user.uid).set({
+                  avatarBase64: compressedBase64,
+                  ultimaActualizacion: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true }).catch(e => console.error(e));
+              }
               mostrarAlertaPro("¡Foto de perfil actualizada correctamente!");
             }
           };
@@ -1111,6 +1143,21 @@
         localStorage.setItem(`whatsapp_${user.uid}`, whatsapp);
         localStorage.setItem(`pagomovil_${user.uid}`, pago);
 
+        // Si el repartidor ya está en línea, actualizar sus datos en tiempo real en Firestore
+        const toggleTurno = document.getElementById('proToggleTurno');
+        if (toggleTurno && toggleTurno.checked) {
+          const avatarGuardado = localStorage.getItem(`avatar_${user.uid}`) || '';
+          db.collection("repartidores_activos").doc(user.uid).set({
+            nombre: marca || user.displayName || 'Repartidor Pro',
+            placa: placa || 'AB1C23D',
+            vehiculo: vehiculo || 'Bera Socialista 150',
+            zona: zona || 'San Diego',
+            whatsapp: whatsapp || '584120000000',
+            avatarBase64: avatarGuardado.startsWith('data:') ? avatarGuardado : null,
+            ultimaActualizacion: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true }).catch(e => console.error(e));
+        }
+
         mostrarAlertaPro("¡Datos Pro & KYC guardados correctamente!");
         cerrarPerfil();
       }
@@ -1143,6 +1190,12 @@
 
     async function cerrarSesion() {
       try {
+        const userActual = auth.currentUser;
+        if (userActual) {
+          try {
+            await db.collection("repartidores_activos").doc(userActual.uid).set({ enLinea: false }, { merge: true });
+          } catch (e) { console.error(e); }
+        }
         await auth.signOut();
         cerrarPerfil();
         document.getElementById('modulo-ganancias-pro').classList.add('hidden');
@@ -1803,4 +1856,3 @@
   </script>
 </body>
 </html>
-
