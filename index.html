@@ -103,27 +103,32 @@
       <span class="bg-blue-500/20 text-blue-600 dark:text-blue-300 text-[9px] px-2 py-0.5 rounded font-black tracking-wider uppercase border border-blue-500/30">FLEET</span>
     </div>
 
-    <!-- PANEL PRO & KYC (EXCLUSIVO PARA REPARTIDORES CON SESIÓN Y BETA ACTIVOS) -->
-    <div id="panel-turno-repartidor" class="hidden bg-white dark:bg-slate-900/90 p-4 rounded-3xl border border-emerald-500/30 space-y-3 shadow-xl">
+    <!-- PANEL PRO & KYC (BLOQUEADO TEMPORALMENTE POR BETA CERRADA) -->
+    <div id="panel-turno-repartidor" class="hidden bg-white dark:bg-slate-900/90 p-4 rounded-3xl border border-slate-300/60 dark:border-slate-800 space-y-3 shadow-xl">
       <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-        <div>
-          <h3 class="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fa-solid fa-id-card text-emerald-500"></i> Estado Pro & Turno Público
-          </h3>
-          <p class="text-[10px] text-slate-500 dark:text-slate-400">Actívate para aparecer en el Directorio de Clientes (Beta 14 Días)</p>
+        <div class="pr-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+              <i class="fa-solid fa-id-card text-slate-400"></i> Estado Pro & Turno Público
+            </h3>
+            <span class="px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+              🔒 Bloqueado en Beta
+            </span>
+          </div>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Disponible próximamente para aparecer en el Directorio de Clientes</p>
         </div>
-        <!-- Interruptor En Línea / Fuera de Turno -->
-        <label class="relative inline-flex items-center cursor-pointer">
-          <input type="checkbox" id="proToggleTurno" onchange="cambiarEstadoTurnoPro()" class="sr-only peer">
-          <div class="w-11 h-6 bg-slate-300 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-        </label>
+        <!-- Interruptor Bloqueado -->
+        <div onclick="mostrarAlertaPro('🔒 El Turno Público está bloqueado temporalmente durante la Beta Cerrada.')" class="relative inline-flex items-center cursor-not-allowed opacity-50 shrink-0" title="Bloqueado durante la Beta Cerrada">
+          <input type="checkbox" id="proToggleTurno" disabled class="sr-only peer">
+          <div class="w-11 h-6 bg-slate-300 dark:bg-slate-800 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-400 dark:after:bg-slate-500 after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5"></div>
+        </div>
       </div>
 
       <div class="flex items-center justify-between text-xs pt-1">
         <span class="text-slate-500 dark:text-slate-400 flex items-center gap-1">
-          <i class="fa-solid fa-location-dot text-emerald-500"></i> GPS Estado:
+          <i class="fa-solid fa-location-dot text-slate-400"></i> GPS Estado:
         </span>
-        <span id="gps-status-badge" class="font-bold text-amber-500">Pendiente de activación</span>
+        <span id="gps-status-badge" class="font-bold text-slate-400">En pausa (Beta Cerrada)</span>
       </div>
     </div>
 
@@ -935,22 +940,31 @@
     }
 
     // GESTIÓN DE TURNO PRO & GPS GEOLOCALIZACIÓN
+    const BLOQUEO_TURNO_BETA = true;
+
     function cambiarEstadoTurnoPro() {
+      const toggle = document.getElementById('proToggleTurno');
+      if (BLOQUEO_TURNO_BETA) {
+        if (toggle) toggle.checked = false;
+        mostrarAlertaPro("🔒 El Turno Público está bloqueado temporalmente durante la Beta Cerrada.");
+        return;
+      }
+
       const user = auth.currentUser;
       if (!user) {
         mostrarAlertaPro("🔒 Debes iniciar sesión para activar tu turno en el directorio público.");
-        document.getElementById('proToggleTurno').checked = false;
+        toggle.checked = false;
         abrirAuth();
         return;
       }
 
-      const enTurno = document.getElementById('proToggleTurno').checked;
+      const enTurno = toggle.checked;
       const gpsBadge = document.getElementById('gps-status-badge');
 
       if (enTurno) {
         if (!navigator.geolocation) {
           mostrarAlertaPro("⚠️ Tu navegador no soporta geolocalización GPS.");
-          document.getElementById('proToggleTurno').checked = false;
+          toggle.checked = false;
           return;
         }
 
@@ -971,7 +985,7 @@
             console.error(error);
             gpsBadge.innerText = "Permiso GPS Denegado";
             gpsBadge.className = "font-bold text-rose-500";
-            document.getElementById('proToggleTurno').checked = false;
+            toggle.checked = false;
             mostrarAlertaPro("❌ Para estar visible en el Directorio de Clientes es obligatorio permitir el acceso a tu ubicación GPS.");
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
