@@ -840,7 +840,7 @@
 
     function notificarMotorizadoWhatsApp(nombreMotorizado, notaServicio, montoUSD) {
       if (!tieneAccesoComercioActivo()) {
-        mostrarAlertaPro("🔒 El módulo de Flotas B2B está restringido a demos autorizadas.");
+        mostrarAlertaPro("🔒 El módulo de Flotas B2B está bloqueado en beta privada.");
         return;
       }
       let motorizadoEncontrado = motorizadosFlota.find(m => m.nombre === nombreMotorizado);
@@ -1196,7 +1196,7 @@
     function guardarConfiguracionB2B() {
       const user = auth.currentUser;
       if (!user || !esCorreoFlotasAutorizado(user)) {
-        mostrarAlertaPro("🔒 El módulo de Flotas B2B está restringido exclusivamente para demos autorizadas.");
+        mostrarAlertaPro("🔒 El módulo de Flotas B2B está bloqueado en beta privada.");
         return;
       }
       const nombre = document.getElementById('cfg-b2b-nombre').value.trim();
@@ -1286,7 +1286,10 @@
           const btnComercio = document.getElementById('btn-rol-comercio');
           btnRepartidor.className = "py-2.5 text-xs font-bold rounded-xl border border-emerald-500 bg-emerald-500/15 text-slate-900 dark:text-white transition flex items-center justify-center gap-2 cursor-pointer focus:outline-none";
           btnComercio.className = "py-2.5 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 transition hover:border-slate-400 dark:hover:border-slate-700 cursor-pointer focus:outline-none";
-          mostrarAlertaPro(`🔒 El módulo de Flotas B2B está bloqueado en beta privada. Solo está habilitado para ${CORREO_FLOTAS_AUTORIZADO}.`);
+          mostrarAlertaPro("🔒 El módulo de Flotas B2B está bloqueado en beta privada. Solo las cuentas autorizadas pueden acceder.");
+          if (!usuarioActual) {
+            abrirAuth();
+          }
           return;
         }
       }
@@ -1359,7 +1362,7 @@
 
     function guardarNuevoMotorizado() {
       if (!tieneAccesoComercioActivo()) {
-        mostrarAlertaPro("🔒 El módulo de Flotas B2B está restringido para demos autorizadas.");
+        mostrarAlertaPro("🔒 El módulo de Flotas B2B está bloqueado en beta privada.");
         return;
       }
       const nombre = document.getElementById('nuevo-motorizado-nombre').value.trim();
