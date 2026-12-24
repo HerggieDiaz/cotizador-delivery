@@ -302,7 +302,7 @@
         </div>
       </div>
 
-      <!-- ACORDEÓN DE GESTIÓN DE MOTORIZADOS (Visible sólo en modo Comercio B2B) -->
+      <!-- ACORDEÓN DE GESTIÓN DE MOTORIZADOS (Visible sólo en modo Comercio B2B autorizado) -->
       <div id="seccion-motorizados-acordeon" class="hidden border border-blue-500/30 bg-blue-500/5 rounded-2xl overflow-hidden">
         <button type="button" onclick="toggleAcordeonMotorizados()" class="w-full p-3 text-left flex items-center justify-between text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition cursor-pointer focus:outline-none">
           <div class="flex items-center gap-2">
@@ -553,13 +553,13 @@
 
       <div class="text-center space-y-1">
         <h3 id="auth-titulo" class="text-lg font-bold text-slate-900 dark:text-white">Bienvenido de nuevo</h3>
-        <p class="text-xs text-slate-500 dark:text-slate-400">Accede para gestionar tus cotizaciones y flotas</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Accede para gestionar tus cotizaciones y turnos</p>
       </div>
 
       <!-- Selector de Rol -->
       <div id="selector-rol" class="grid grid-cols-2 gap-2 pt-1">
         <button type="button" id="btn-rol-repartidor" onclick="seleccionarRol('repartidor')" class="py-2.5 text-xs font-bold rounded-xl border border-emerald-500 bg-emerald-500/15 text-slate-900 dark:text-white transition flex items-center justify-center gap-2 cursor-pointer focus:outline-none">🛵 Repartidor</button>
-        <button type="button" id="btn-rol-comercio" onclick="seleccionarRol('comercio')" class="py-2.5 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 transition hover:border-slate-400 dark:hover:border-slate-700 cursor-pointer focus:outline-none">🏪 Comercio / Flota</button>
+        <button type="button" id="btn-rol-comercio" onclick="seleccionarRol('comercio')" class="py-2.5 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 transition hover:border-slate-400 dark:hover:border-slate-700 cursor-pointer focus:outline-none">🔒 Flota B2B</button>
       </div>
 
       <form id="form-auth" class="space-y-3">
@@ -606,6 +606,20 @@
 
   <!-- SCRIPT GENERAL Y LÓGICA DE LA APLICACIÓN -->
   <script>
+    const CORREO_FLOTAS_AUTORIZADO = 'herggiediaz@outlook.com';
+
+    function normalizarCorreo(email) {
+      return (email || '').trim().toLowerCase();
+    }
+
+    function esCorreoFlotasAutorizado(user) {
+      return normalizarCorreo(user?.email) === CORREO_FLOTAS_AUTORIZADO;
+    }
+
+    function tieneAccesoComercioActivo(user = auth.currentUser) {
+      return Boolean(user) && rolSeleccionado === 'comercio' && esCorreoFlotasAutorizado(user);
+    }
+
     let tasaBCV = 88.47; 
     let TARIFA_BASE = 2.00;       
     let KM_BASE = 2.0;            
@@ -701,7 +715,7 @@
       if(hayLluvia) subtotalUSD *= 1.30;
 
       const user = auth.currentUser;
-      if (user && rolSeleccionado === 'comercio') {
+      if (tieneAccesoComercioActivo(user)) {
         const minFare = parseFloat(localStorage.getItem(`b2b_min_fare_${user.uid}`)) || 2.00;
         if (subtotalUSD < minFare) subtotalUSD = minFare;
       }
@@ -744,7 +758,7 @@
 
       const user = auth.currentUser;
       
-      if (user && rolSeleccionado === 'comercio') {
+      if (tieneAccesoComercioActivo(user)) {
         const b2bNombre = localStorage.getItem(`b2b_nombre_${user.uid}`) || 'COMERCIO';
         const b2bRif = localStorage.getItem(`b2b_rif_${user.uid}`) || '';
         const b2bPago = localStorage.getItem(`b2b_pagomovil_${user.uid}`) || '';
@@ -825,6 +839,10 @@
     }
 
     function notificarMotorizadoWhatsApp(nombreMotorizado, notaServicio, montoUSD) {
+      if (!tieneAccesoComercioActivo()) {
+        mostrarAlertaPro("🔒 El módulo de Flotas B2B está restringido a demos autorizadas.");
+        return;
+      }
       let motorizadoEncontrado = motorizadosFlota.find(m => m.nombre === nombreMotorizado);
       if (!motorizadoEncontrado || !motorizadoEncontrado.telefono || motorizadoEncontrado.telefono === 'N/A') {
         mostrarAlertaPro(`⚠️ El motorizado ${nombreMotorizado} no tiene un número de teléfono válido registrado.`);
@@ -909,7 +927,7 @@
           revertirAvatarUI();
         }
 
-        if (rolSeleccionado === 'comercio') {
+        if (tieneAccesoComercioActivo(user)) {
           document.getElementById('cfg-seccion-comercio').classList.remove('hidden');
           document.getElementById('cfg-seccion-repartidor').classList.add('hidden');
         } else {
@@ -932,7 +950,7 @@
       if (user) {
         document.getElementById('perfil-nombre').innerText = user.displayName || user.email.split('@')[0];
         document.getElementById('perfil-email').innerText = user.email;
-        document.getElementById('perfil-badge-rol').innerText = rolSeleccionado === 'comercio' ? 'FLOTA B2B COMERCIO' : 'REPARTIDOR PRO';
+        document.getElementById('perfil-badge-rol').innerText = tieneAccesoComercioActivo(user) ? 'FLOTA B2B COMERCIO' : 'REPARTIDOR PRO';
         abrirPerfil();
       } else {
         abrirAuth();
@@ -1032,7 +1050,6 @@
 
       localStorage.setItem('repartidor_pro_session', JSON.stringify(sesionPro));
 
-      // Sincronizar con el array general de la flota
       let flota = JSON.parse(localStorage.getItem('flota_repartidores')) || [];
       const idx = flota.findIndex(r => r.id === sesionPro.id);
       if(idx !== -1) { 
@@ -1042,7 +1059,6 @@
       }
       localStorage.setItem('flota_repartidores', JSON.stringify(flota));
 
-      // Sincronización en tiempo real con Cloud Firestore para la App de Clientes
       try {
         await db.collection("repartidores_activos").doc(user.uid).set({
           id: sesionPro.id,
@@ -1128,12 +1144,13 @@
     function revertirAvatarUI() {
       const headerAvatar = document.getElementById('header-avatar');
       const perfilPreview = document.getElementById('perfil-avatar-preview');
+      const esComercio = tieneAccesoComercioActivo();
       if(headerAvatar) {
-        headerAvatar.innerHTML = rolSeleccionado === 'comercio' ? '🏢' : '🛵';
+        headerAvatar.innerHTML = esComercio ? '🏢' : '🛵';
         headerAvatar.className = "w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-cyan-400 flex items-center justify-center font-black text-slate-950 text-lg shadow-lg shadow-emerald-500/20 overflow-hidden ring-2 ring-emerald-500/30";
       }
       if(perfilPreview) {
-        perfilPreview.innerHTML = rolSeleccionado === 'comercio' ? '🏢' : '🛵';
+        perfilPreview.innerHTML = esComercio ? '🏢' : '🛵';
         perfilPreview.className = "w-20 h-20 bg-gradient-to-tr from-emerald-500 to-cyan-400 rounded-full flex items-center justify-center text-slate-950 text-2xl font-black shadow-lg shadow-emerald-500/20 overflow-hidden border-2 border-emerald-500";
       }
     }
@@ -1157,7 +1174,6 @@
         localStorage.setItem(`whatsapp_${user.uid}`, whatsapp);
         localStorage.setItem(`pagomovil_${user.uid}`, pago);
 
-        // Si el repartidor ya está en línea, actualizar sus datos en tiempo real en Firestore
         const toggleTurno = document.getElementById('proToggleTurno');
         if (toggleTurno && toggleTurno.checked) {
           const avatarGuardado = localStorage.getItem(`avatar_${user.uid}`) || '';
@@ -1179,27 +1195,29 @@
 
     function guardarConfiguracionB2B() {
       const user = auth.currentUser;
-      if (user) {
-        const nombre = document.getElementById('cfg-b2b-nombre').value.trim();
-        const rif = document.getElementById('cfg-b2b-rif').value.trim();
-        const rateKm = parseFloat(document.getElementById('cfg-b2b-rate-km').value) || 0.40;
-        const minFare = parseFloat(document.getElementById('cfg-b2b-min-fare').value) || 2.00;
-        const pago = document.getElementById('cfg-b2b-pago-movil').value.trim();
-        const zelle = document.getElementById('cfg-b2b-zelle').value.trim();
-
-        localStorage.setItem(`b2b_nombre_${user.uid}`, nombre);
-        localStorage.setItem(`b2b_rif_${user.uid}`, rif);
-        localStorage.setItem(`b2b_rate_km_${user.uid}`, rateKm);
-        localStorage.setItem(`b2b_min_fare_${user.uid}`, minFare);
-        localStorage.setItem(`b2b_pagomovil_${user.uid}`, pago);
-        localStorage.setItem(`b2b_zelle_${user.uid}`, zelle);
-
-        PRECIO_KM_EXTRA = rateKm;
-
-        mostrarAlertaPro("🏢 ¡Parámetros de Flota B2B actualizados correctamente!");
-        aplicarConfiguracionSegunRol();
-        cerrarPerfil();
+      if (!user || !esCorreoFlotasAutorizado(user)) {
+        mostrarAlertaPro("🔒 El módulo de Flotas B2B está restringido exclusivamente para demos autorizadas.");
+        return;
       }
+      const nombre = document.getElementById('cfg-b2b-nombre').value.trim();
+      const rif = document.getElementById('cfg-b2b-rif').value.trim();
+      const rateKm = parseFloat(document.getElementById('cfg-b2b-rate-km').value) || 0.40;
+      const minFare = parseFloat(document.getElementById('cfg-b2b-min-fare').value) || 2.00;
+      const pago = document.getElementById('cfg-b2b-pago-movil').value.trim();
+      const zelle = document.getElementById('cfg-b2b-zelle').value.trim();
+
+      localStorage.setItem(`b2b_nombre_${user.uid}`, nombre);
+      localStorage.setItem(`b2b_rif_${user.uid}`, rif);
+      localStorage.setItem(`b2b_rate_km_${user.uid}`, rateKm);
+      localStorage.setItem(`b2b_min_fare_${user.uid}`, minFare);
+      localStorage.setItem(`b2b_pagomovil_${user.uid}`, pago);
+      localStorage.setItem(`b2b_zelle_${user.uid}`, zelle);
+
+      PRECIO_KM_EXTRA = rateKm;
+
+      mostrarAlertaPro("🏢 ¡Parámetros de Flota B2B actualizados correctamente!");
+      aplicarConfiguracionSegunRol();
+      cerrarPerfil();
     }
 
     async function cerrarSesion() {
@@ -1226,7 +1244,6 @@
       document.getElementById('flecha-pro').style.transform = 'rotate(0deg)';
       document.getElementById('proToggleTurno').checked = false;
       
-      // Remover sesión de repartidor activo en el directorio
       localStorage.removeItem('repartidor_pro_session');
 
       rolSeleccionado = 'repartidor';
@@ -1243,11 +1260,11 @@
       const linkCambio = document.getElementById('link-cambio-auth');
       const btnSubmit = document.getElementById('btn-submit-auth');
       if (esRegistro) {
-        titulo.innerText = rolSeleccionado === 'comercio' ? "Crea la cuenta de tu Comercio / Flota B2B" : "Crea tu cuenta y gana 14 días Pro";
+        titulo.innerText = "Crea tu cuenta y gana 14 días Pro";
         selectorRol.classList.remove('hidden');
         textoCambio.innerText = "¿Ya tienes cuenta?";
         linkCambio.innerText = "Inicia Sesión";
-        btnSubmit.innerText = rolSeleccionado === 'comercio' ? "Crear Cuenta B2B" : "Crear Cuenta Pro";
+        btnSubmit.innerText = "Crear Cuenta Pro";
       } else {
         titulo.innerText = "Bienvenido de nuevo";
         selectorRol.classList.add('hidden');
@@ -1258,6 +1275,22 @@
     }
 
     function seleccionarRol(rol) {
+      if (rol === 'comercio') {
+        const emailIngresado = normalizarCorreo(document.getElementById('email-input')?.value);
+        const usuarioActual = auth.currentUser;
+        const correoEfectivo = emailIngresado || normalizarCorreo(usuarioActual?.email);
+
+        if (correoEfectivo !== CORREO_FLOTAS_AUTORIZADO) {
+          rolSeleccionado = 'repartidor';
+          const btnRepartidor = document.getElementById('btn-rol-repartidor');
+          const btnComercio = document.getElementById('btn-rol-comercio');
+          btnRepartidor.className = "py-2.5 text-xs font-bold rounded-xl border border-emerald-500 bg-emerald-500/15 text-slate-900 dark:text-white transition flex items-center justify-center gap-2 cursor-pointer focus:outline-none";
+          btnComercio.className = "py-2.5 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 transition hover:border-slate-400 dark:hover:border-slate-700 cursor-pointer focus:outline-none";
+          mostrarAlertaPro(`🔒 El módulo de Flotas B2B está bloqueado en beta privada. Solo está habilitado para ${CORREO_FLOTAS_AUTORIZADO}.`);
+          return;
+        }
+      }
+
       rolSeleccionado = rol;
       const btnRepartidor = document.getElementById('btn-rol-repartidor');
       const btnComercio = document.getElementById('btn-rol-comercio');
@@ -1273,9 +1306,10 @@
     function intentarAccesoPro() {
       const usuarioActual = auth.currentUser;
       if (!usuarioActual) {
-        mostrarAlertaPro("🔒 Debes iniciar sesión o registrarte para acceder al Registro / Panel B2B.");
+        mostrarAlertaPro("🔒 Debes iniciar sesión o registrarte para acceder al Registro Pro de repartidores.");
         abrirAuth();
       } else {
+        aplicarConfiguracionSegunRol();
         const mod = document.getElementById('modulo-ganancias-pro');
         const flecha = document.getElementById('flecha-pro');
         mod.classList.toggle('hidden');
@@ -1313,6 +1347,7 @@
     }
 
     function toggleAcordeonMotorizados() {
+      if (!tieneAccesoComercioActivo()) return;
       const contenido = document.getElementById('contenido-acordeon-moto');
       const flecha = document.getElementById('flecha-acordeon-moto');
       contenido.classList.toggle('hidden');
@@ -1323,6 +1358,10 @@
     }
 
     function guardarNuevoMotorizado() {
+      if (!tieneAccesoComercioActivo()) {
+        mostrarAlertaPro("🔒 El módulo de Flotas B2B está restringido para demos autorizadas.");
+        return;
+      }
       const nombre = document.getElementById('nuevo-motorizado-nombre').value.trim();
       const telefono = document.getElementById('nuevo-motorizado-tlf').value.trim();
 
@@ -1344,6 +1383,7 @@
     }
 
     function eliminarMotorizado(id) {
+      if (!tieneAccesoComercioActivo()) return;
       motorizadosFlota = motorizadosFlota.filter(m => m.id !== id);
       const { keyMotorizados } = obtenerClavesStorage();
       localStorage.setItem(keyMotorizados, JSON.stringify(motorizadosFlota));
@@ -1374,6 +1414,7 @@
     }
 
     function toggleMenuSelectorMotorizado() {
+      if (!tieneAccesoComercioActivo()) return;
       const menu = document.getElementById('dropdown-motorizados-tarjetas');
       const flecha = document.getElementById('flecha-selector-moto');
       menu.classList.toggle('hidden');
@@ -1418,9 +1459,10 @@
     function registrarCarreraPro() {
       const montoBruto = parseFloat(document.getElementById('pro-monto-usd').value);
       const notaInput = document.getElementById('pro-cliente-nota').value.trim();
+      const esComercio = tieneAccesoComercioActivo();
       
       let motorizado = 'Independiente / Personal';
-      if (rolSeleccionado === 'comercio') {
+      if (esComercio) {
         motorizado = document.getElementById('input-motorizado-seleccionado').value;
         if (!motorizado) {
           mostrarAlertaPro("⚠️ Por favor selecciona un motorizado de la flota haciendo clic en el selector.");
@@ -1451,7 +1493,7 @@
       document.getElementById('pro-cliente-nota').value = '';
 
       renderizarMóduloPro();
-      mostrarAlertaPro(rolSeleccionado === 'comercio' ? "✅ ¡Servicio asignado correctamente!" : "¡Carrera añadida al turno!");
+      mostrarAlertaPro(esComercio ? "✅ ¡Servicio asignado correctamente!" : "¡Carrera añadida al turno!");
     }
 
     function eliminarCarreraTurno(id) {
@@ -1470,7 +1512,7 @@
       document.getElementById('corte-monto-bruto').innerText = `$${totalBruto.toFixed(2)}`;
       
       const cajaGasolina = document.getElementById('caja-gasto-gasolina-modal');
-      if (rolSeleccionado === 'comercio') {
+      if (tieneAccesoComercioActivo()) {
         cajaGasolina.classList.add('hidden');
       } else {
         cajaGasolina.classList.remove('hidden');
@@ -1486,10 +1528,11 @@
 
     function confirmarCorteDiario() {
       const totalBruto = carrerasTurnoActual.reduce((acc, c) => acc + c.monto, 0);
+      const esComercio = tieneAccesoComercioActivo();
       let gastoGas = 0;
       let totalNeto = totalBruto;
 
-      if (rolSeleccionado === 'repartidor') {
+      if (!esComercio) {
         gastoGas = parseFloat(document.getElementById('corte-gasto-gasolina').value) || 0;
         totalNeto = Math.max(0, totalBruto - gastoGas);
       }
@@ -1513,7 +1556,7 @@
 
       cerrarModalCorte();
       renderizarMóduloPro();
-      mostrarAlertaPro(rolSeleccionado === 'comercio' ? "✂️ ¡Cierre general archivado con éxito!" : "✂️ ¡Corte diario realizado y archivado correctamente!");
+      mostrarAlertaPro(esComercio ? "✂️ ¡Cierre general archivado con éxito!" : "✂️ ¡Corte diario realizado y archivado correctamente!");
     }
 
     function toggleAcordeonCorte(id) {
@@ -1533,6 +1576,7 @@
     }
 
     function renderizarMóduloPro() {
+      const esComercio = tieneAccesoComercioActivo();
       const totalTurnoUSD = carrerasTurnoActual.reduce((acc, c) => acc + c.monto, 0);
       const totalTurnoBS = totalTurnoUSD * tasaBCV;
       document.getElementById('pro-total-turno').innerHTML = `$${totalTurnoUSD.toFixed(2)} <span class="text-xs text-slate-500 dark:text-slate-400 font-normal">(Bs. ${totalTurnoBS.toFixed(2)})</span>`;
@@ -1540,7 +1584,7 @@
       const contTurno = document.getElementById('contenedor-carreras-turno');
       contTurno.innerHTML = '';
       if(carrerasTurnoActual.length === 0) {
-        contTurno.innerHTML = `<p class="text-center text-slate-400 dark:text-slate-500 py-2 text-[11px]">${rolSeleccionado === 'comercio' ? 'Sin despachos registrados en este turno.' : 'Sin carreras en este turno.'}</p>`;
+        contTurno.innerHTML = `<p class="text-center text-slate-400 dark:text-slate-500 py-2 text-[11px]">${esComercio ? 'Sin despachos registrados en este turno.' : 'Sin carreras en este turno.'}</p>`;
       } else {
         carrerasTurnoActual.forEach(c => {
           const item = document.createElement('div');
@@ -1549,7 +1593,7 @@
           let infoTexto = `<span>${c.nota}</span>`;
           let botonNotificarMotorizadoHTML = '';
 
-          if (rolSeleccionado === 'comercio') {
+          if (esComercio) {
             infoTexto = `<span class="font-bold text-blue-600 dark:text-blue-400">🛵 ${c.repartidor}</span> <span class="text-slate-500">(${c.nota})</span>`;
             botonNotificarMotorizadoHTML = `
               <button onclick="notificarMotorizadoWhatsApp('${c.repartidor}', '${c.nota}', ${c.monto})" 
@@ -1586,7 +1630,7 @@
           
           let htmlSubContenido = '';
           
-          if (rolSeleccionado === 'comercio') {
+          if (esComercio) {
             let acumuladoMotorizados = {};
             corte.carreras.forEach(car => {
               let rep = car.repartidor || 'Sin asignar';
@@ -1617,7 +1661,7 @@
           }
 
           const totalCorteBS = corte.totalNeto * tasaBCV;
-          let infoGasolinaHTML = rolSeleccionado === 'repartidor' ? `<p class="text-[10px] text-slate-500 dark:text-slate-400">Bruto: $${corte.totalBruto.toFixed(2)} | Gasolina: -$${corte.gastoGas.toFixed(2)}</p>` : `<p class="text-[10px] text-slate-500 dark:text-slate-400">Total Turno: $${corte.totalBruto.toFixed(2)}</p>`;
+          let infoGasolinaHTML = !esComercio ? `<p class="text-[10px] text-slate-500 dark:text-slate-400">Bruto: $${corte.totalBruto.toFixed(2)} | Gasolina: -$${corte.gastoGas.toFixed(2)}</p>` : `<p class="text-[10px] text-slate-500 dark:text-slate-400">Total Turno: $${corte.totalBruto.toFixed(2)}</p>`;
 
           item.innerHTML = `
             <div onclick="toggleAcordeonCorte(${corte.id})" class="p-3.5 flex items-center justify-between cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-900/60 transition">
@@ -1638,7 +1682,7 @@
             </div>
 
             <div id="detalle-corte-${corte.id}" class="hidden p-3.5 bg-slate-50 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
-              <p class="text-[10px] font-bold ${rolSeleccionado === 'comercio' ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400'} uppercase tracking-wider">${rolSeleccionado === 'comercio' ? '📊 Resumen Acumulado por Motorizado' : '📋 Detalle de Servicios'} (${corte.carreras.length} servicios totales):</p>
+              <p class="text-[10px] font-bold ${esComercio ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400'} uppercase tracking-wider">${esComercio ? '📊 Resumen Acumulado por Motorizado' : '📋 Detalle de Servicios'} (${corte.carreras.length} servicios totales):</p>
               <div class="pl-2 space-y-1">
                 ${htmlSubContenido}
               </div>
@@ -1661,7 +1705,7 @@
       const doc = new jsPDF();
       const user = auth.currentUser;
       const usuarioNombre = user ? (user.displayName || user.email) : 'Usuario';
-      const esComercio = user && rolSeleccionado === 'comercio';
+      const esComercio = tieneAccesoComercioActivo(user);
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(16);
@@ -1743,13 +1787,17 @@
         e.preventDefault();
         const email = document.getElementById('email-input').value;
         const password = document.getElementById('password-input').value;
+        const rolSolicitado = (rolSeleccionado === 'comercio' && normalizarCorreo(email) === CORREO_FLOTAS_AUTORIZADO)
+          ? 'comercio'
+          : 'repartidor';
         try {
           if (esRegistro) {
             await auth.createUserWithEmailAndPassword(email, password);
-            localStorage.setItem(`user_rol_${email}`, rolSeleccionado);
-            mostrarAlertaPro(rolSeleccionado === 'comercio' ? "¡Bienvenido! Cuenta B2B Comercio creada con éxito." : "¡Bienvenido! Cuenta creada con 14 días Pro activos.");
+            localStorage.setItem(`user_rol_${normalizarCorreo(email)}`, rolSolicitado);
+            mostrarAlertaPro("¡Bienvenido! Cuenta creada con 14 días Pro activos.");
           } else {
             await auth.signInWithEmailAndPassword(email, password);
+            localStorage.setItem(`user_rol_${normalizarCorreo(email)}`, rolSolicitado);
             mostrarAlertaPro('¡Inicio de sesión exitoso!');
           }
           cerrarAuth();
@@ -1778,14 +1826,21 @@
       const modalCorteTit = document.getElementById('modal-corte-titulo');
       const modalCorteSub = document.getElementById('modal-corte-sub');
 
+      if (user && rolSeleccionado === 'comercio' && !esCorreoFlotasAutorizado(user)) {
+        rolSeleccionado = 'repartidor';
+        localStorage.setItem(`user_rol_${normalizarCorreo(user.email)}`, 'repartidor');
+      }
+
+      const esComercio = tieneAccesoComercioActivo(user);
+
       // VISIBILIDAD ESTRICTA DEL APARTADO DE TURNO PÚBLICO
-      if (user && rolSeleccionado === 'repartidor') {
+      if (user && !esComercio) {
         panelTurnoRepartidor.classList.remove('hidden');
       } else {
         panelTurnoRepartidor.classList.add('hidden');
       }
 
-      if (user && rolSeleccionado === 'comercio') {
+      if (esComercio) {
         const b2bNombre = localStorage.getItem(`b2b_nombre_${user.uid}`) || 'Comercio B2B';
         const rateKm = parseFloat(localStorage.getItem(`b2b_rate_km_${user.uid}`));
         if (rateKm) PRECIO_KM_EXTRA = rateKm;
@@ -1809,7 +1864,7 @@
         if(tituloSeccionCortes) tituloSeccionCortes.innerText = "📁 Cierres Generales Archivados";
         if(modalCorteTit) modalCorteTit.innerText = "Cierre General de Turno";
         if(modalCorteSub) modalCorteSub.innerText = "Se consolidarán todos los servicios registrados en la jornada.";
-      } else if (!user || rolSeleccionado === 'repartidor') {
+      } else {
         bannerB2B.classList.add('hidden');
         PRECIO_KM_EXTRA = 0.40;
         headerTitulo.innerText = "Cotizador Delivery";
@@ -1845,8 +1900,16 @@
       const btnTexto = document.getElementById('btn-mi-cuenta-texto');
       if (user) {
         const nombre = user.displayName || user.email.split('@')[0];
-        const rolGuardado = localStorage.getItem(`user_rol_${user.email}`);
-        if (rolGuardado) rolSeleccionado = rolGuardado;
+        const correoNorm = normalizarCorreo(user.email);
+        const rolGuardado = localStorage.getItem(`user_rol_${correoNorm}`);
+        if (rolGuardado === 'comercio' && esCorreoFlotasAutorizado(user)) {
+          rolSeleccionado = 'comercio';
+        } else {
+          rolSeleccionado = 'repartidor';
+          if (rolGuardado === 'comercio') {
+            localStorage.setItem(`user_rol_${correoNorm}`, 'repartidor');
+          }
+        }
 
         btnTexto.innerText = `👤 ${nombre} (${rolSeleccionado.toUpperCase()})`;
         
@@ -1859,7 +1922,7 @@
         aplicarConfiguracionSegunRol();
         cargarDatosProGuardados();
       } else {
-        btnTexto.innerText = `👤 Mi Cuenta / Acceso Pro & B2B`;
+        btnTexto.innerText = `👤 Mi Cuenta / Acceso Pro`;
         document.getElementById('modulo-ganancias-pro').classList.add('hidden');
         document.getElementById('banner-modo-b2b').classList.add('hidden');
         document.getElementById('panel-turno-repartidor').classList.add('hidden');
@@ -1875,3 +1938,4 @@
   </script>
 </body>
 </html>
+
